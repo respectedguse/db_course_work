@@ -7,6 +7,7 @@ class Transport {
 private:
     Database &db;
 
+    void print_transport(MYSQL_RES *result);
     void validate_transport(const std::string &bus_name, const std::string &type, const std::string &license_plate, int capacity);
 
 public:

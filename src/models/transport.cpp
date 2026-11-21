@@ -5,6 +5,8 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <array>
+#include <vector>
 
 using namespace std;
 
@@ -18,10 +20,53 @@ static size_t text_width(const string &str) {
 
 Transport::Transport(Database &database) : db(database) {}
 
+void Transport::print_transport(MYSQL_RES *result) {
+    array<string, 5> headers = {"ID", "Name", "Type", "License Plate", "Capacity"};
+    array<size_t, 5> widths{};
+    vector<array<string, 5>> rows;
+
+    for (size_t i = 0; i < headers.size(); ++i) {
+        widths[i] = text_width(headers[i]);
+    }
+
+    MYSQL_ROW row;
+    while ((row = mysql_fetch_row(result)) != nullptr) {
+        array<string, 5> values;
+        for (size_t i = 0; i < values.size(); ++i) {
+            values[i] = row[i] ? row[i] : "NULL";
+            widths[i] = max(widths[i], text_width(values[i]));
+        }
+        rows.push_back(values);
+    }
+
+    auto print_line = [&]() {
+        cout << '+';
+        for (size_t width : widths) {
+            cout << string(width + 2, '-') << '+';
+        }
+        cout << '\n';
+    };
+
+    auto print_row = [&](const array<string, 5> &values) {
+        print_line();
+        cout << '|';
+        for (size_t i = 0; i < values.size(); ++i) {
+            cout << ' ' << values[i] << string(widths[i] - text_width(values[i]), ' ') << " |";
+        }
+        cout << '\n';
+    };
+
+    print_row(headers);
+    for (const auto &values : rows) {
+        print_row(values);
+    }
+    print_line();
+}
+
 void Transport::show_all_transport() {
     MYSQL *connection = db.get_connection();
 
-    const char *query = "SELECT * FROM transport ORDER BY id";
+    const char *query = "SELECT id, bus_name, type, license_plate, amount_places FROM transport ORDER BY id";
 
     if (mysql_query(connection, query) != 0) {
         throw runtime_error(mysql_error(connection));
@@ -33,30 +78,7 @@ void Transport::show_all_transport() {
         throw runtime_error(mysql_error(connection));
     }
 
-    MYSQL_ROW row;
-
-    cout << "\nAll Transport Records:\n";
-    cout << string(82, '-') << endl;
-
-    cout << left 
-        << setw(6) << "ID" 
-        << setw(30) << "Bus Name" 
-        << setw(12) << "Type" 
-        << setw(22) << "License Plate" 
-        << setw(12) << "Capacity" << endl;
-    
-    cout << string(82, '-') << endl;
-
-    while ((row = mysql_fetch_row(result)) != nullptr) {
-        cout << left
-            << setw(6) << (row[0] ? row[0] : "NULL")
-            << setw(30) << (row[1] ? row[1] : "NULL")
-            << setw(12) << (row[2] ? row[2] : "NULL")
-            << setw(22) << (row[3] ? row[3] : "NULL")
-            << setw(12) << (row[4] ? row[4] : "NULL") << endl;
-    }
-
-    cout << string(82, '-') << endl;
+    print_transport(result);
 
     cout << "\nTotal Records: " << mysql_num_rows(result) << endl;
 
@@ -70,7 +92,7 @@ void Transport::find_transport_by_id(int id) {
 
     MYSQL *connection = db.get_connection();
 
-    const string query = "SELECT * FROM transport WHERE id = " + to_string(id);
+    const string query = "SELECT id, bus_name, type, license_plate, amount_places FROM transport WHERE id = " + to_string(id);
 
     if (mysql_query(connection, query.c_str()) != 0) {
         throw runtime_error(mysql_error(connection));
@@ -82,29 +104,13 @@ void Transport::find_transport_by_id(int id) {
         throw runtime_error(mysql_error(connection));
     }
 
-    MYSQL_ROW row = mysql_fetch_row(result);
-
-    if (row != nullptr) {
-        cout << "\nTransport information for ID " << id << ":\n";
-        cout << string(82, '-') << endl;
-        cout << left 
-            << setw(6) << "ID" 
-            << setw(30) << "Bus Name" 
-            << setw(12) << "Type" 
-            << setw(22) << "License Plate" 
-            << setw(12) << "Capacity" << endl;
-        cout << string(82, '-') << endl;
-
-        cout << left
-            << setw(6) << (row[0] ? row[0] : "NULL")
-            << setw(30) << (row[1] ? row[1] : "NULL")
-            << setw(12) << (row[2] ? row[2] : "NULL")
-            << setw(22) << (row[3] ? row[3] : "NULL")
-            << setw(12) << (row[4] ? row[4] : "NULL") << endl;
-        cout << string(82, '-') << endl;
-    } else {
+    if (mysql_num_rows(result) == 0) {
         cout << "\nNo transport found with ID " << id << ".\n";
+        mysql_free_result(result);
+        return;
     }
+
+    print_transport(result);
 
     mysql_free_result(result);
 }
