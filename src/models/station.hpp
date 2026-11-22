@@ -1,14 +1,13 @@
 #ifndef STATION_HPP
 #define STATION_HPP
 
-#include "database.hpp"
+#include "src/database.hpp"
 #include <string>
 
 class Station {
 private:
     Database &db;
 
-    void print_stations(MYSQL_RES *result);
     void validate_station(const std::string &name, const std::string &address, const std::string &phone_number);
 
 public:

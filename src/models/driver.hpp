@@ -1,14 +1,13 @@
 #ifndef DRIVER_HPP
 #define DRIVER_HPP
 
-#include "database.hpp"
+#include "src/database.hpp"
 #include <string>
 
 class Driver {
 private:
     Database &db;
 
-    void print_drivers(MYSQL_RES *result);
     void validate_driver(const std::string &surname, const std::string &name);
 
 public:

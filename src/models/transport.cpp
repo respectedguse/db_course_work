@@ -1,67 +1,14 @@
 #include "transport.hpp"
+#include "ui/table.hpp"
 
 #include <iostream>
-#include <iomanip>
 #include <memory>
 #include <stdexcept>
 #include <string>
-#include <array>
-#include <vector>
 
 using namespace std;
 
-static size_t text_width(const string &str) {
-    size_t count = 0;
-    for (unsigned char c : str) {
-        if ((c & 0xC0) != 0x80) ++count;
-    }
-    return count;
-}
-
 Transport::Transport(Database &database) : db(database) {}
-
-void Transport::print_transport(MYSQL_RES *result) {
-    array<string, 5> headers = {"ID", "Name", "Type", "License Plate", "Capacity"};
-    array<size_t, 5> widths{};
-    vector<array<string, 5>> rows;
-
-    for (size_t i = 0; i < headers.size(); ++i) {
-        widths[i] = text_width(headers[i]);
-    }
-
-    MYSQL_ROW row;
-    while ((row = mysql_fetch_row(result)) != nullptr) {
-        array<string, 5> values;
-        for (size_t i = 0; i < values.size(); ++i) {
-            values[i] = row[i] ? row[i] : "NULL";
-            widths[i] = max(widths[i], text_width(values[i]));
-        }
-        rows.push_back(values);
-    }
-
-    auto print_line = [&]() {
-        cout << '+';
-        for (size_t width : widths) {
-            cout << string(width + 2, '-') << '+';
-        }
-        cout << '\n';
-    };
-
-    auto print_row = [&](const array<string, 5> &values) {
-        print_line();
-        cout << '|';
-        for (size_t i = 0; i < values.size(); ++i) {
-            cout << ' ' << values[i] << string(widths[i] - text_width(values[i]), ' ') << " |";
-        }
-        cout << '\n';
-    };
-
-    print_row(headers);
-    for (const auto &values : rows) {
-        print_row(values);
-    }
-    print_line();
-}
 
 void Transport::show_all_transport() {
     MYSQL *connection = db.get_connection();
@@ -72,17 +19,15 @@ void Transport::show_all_transport() {
         throw runtime_error(mysql_error(connection));
     }
 
-    MYSQL_RES *result = mysql_store_result(connection);
+    unique_ptr<MYSQL_RES, decltype(&mysql_free_result)> result(mysql_store_result(connection), mysql_free_result);
 
     if (result == nullptr) {
         throw runtime_error(mysql_error(connection));
     }
 
-    print_transport(result);
-
-    cout << "\nTotal Records: " << mysql_num_rows(result) << endl;
-
-    mysql_free_result(result);
+    cout << "All Transport:\n";
+    ui::print_mysql_table(result.get(), {"ID", "Model", "Type", "License plate", "Capacity"});
+    cout << "\nTotal Records: " << mysql_num_rows(result.get()) << endl;
 }
 
 void Transport::find_transport_by_id(int id) {
@@ -98,25 +43,24 @@ void Transport::find_transport_by_id(int id) {
         throw runtime_error(mysql_error(connection));
     }
 
-    MYSQL_RES *result = mysql_store_result(connection);
+    unique_ptr<MYSQL_RES, decltype(&mysql_free_result)> result(mysql_store_result(connection), mysql_free_result);
+
 
     if (result == nullptr) {
         throw runtime_error(mysql_error(connection));
     }
 
-    if (mysql_num_rows(result) == 0) {
+    if (mysql_num_rows(result.get()) == 0) {
         cout << "\nNo transport found with ID " << id << ".\n";
-        mysql_free_result(result);
         return;
     }
 
-    print_transport(result);
-
-    mysql_free_result(result);
+    cout << "\nTransport information for ID " << id << ":\n";
+    ui::print_mysql_table(result.get(), {"ID", "Model", "Type", "License plate", "Capacity"});
 }
 
 void Transport::validate_transport(const string &bus_name, const string &type, const string &license_plate, int capacity) {
-    if (bus_name.empty() || text_width(bus_name) > 100) {
+    if (bus_name.empty() || ui::text_width(bus_name) > 100) {
         throw invalid_argument("Bus name must not be more than 100 characters.");
     }
 
@@ -124,7 +68,7 @@ void Transport::validate_transport(const string &bus_name, const string &type, c
         throw invalid_argument("Type must be BUS or MINIBUS.");
     }
 
-    if (license_plate.empty() || text_width(license_plate) > 10) {
+    if (license_plate.empty() || ui::text_width(license_plate) > 10) {
         throw invalid_argument("Incorrect license plate. Ex: AA1234AA");
     }
 
@@ -160,10 +104,14 @@ static my_ulonglong save_transport(MYSQL *connection, const string &query, const
     params[5].buffer_type = MYSQL_TYPE_LONG;
     params[5].buffer = &capacity;
 
-    if (mysql_stmt_bind_param(stmt.get(), params) != 0 ||
-        mysql_stmt_execute(stmt.get()) != 0) {
+    if (mysql_stmt_bind_param(stmt.get(), params) != 0 || mysql_stmt_execute(stmt.get()) != 0) {
         throw runtime_error(mysql_stmt_error(stmt.get()));
     }
+
+    if (id == 0) {
+        return mysql_stmt_insert_id(stmt.get());
+    }
+
     return mysql_stmt_affected_rows(stmt.get());
 }
 
@@ -172,12 +120,16 @@ void Transport::add_transport(const string &bus_name, const string &type, const 
     
     MYSQL *connection = db.get_connection();
     const string sql_query = "INSERT INTO transport (bus_name, type, license_plate, amount_places) VALUES (?, ?, ?, ?)";
-    save_transport(connection, sql_query, bus_name, type, license_plate, capacity);
+    my_ulonglong id = save_transport(connection, sql_query, bus_name, type, license_plate, capacity);
 
-    cout << "Transport added successfully! ID: " << mysql_insert_id(connection) << endl;
+    cout << "Transport added successfully! ID: " << id << endl;
 }
 
-void Transport::update_transport(const string &bus_name, const string &type, const string &license_plate, int capacity, int id) {
+void Transport::update_transport(int id, const string &bus_name, const string &type, const string &license_plate, int capacity) {
+    if (id <= 0) {
+        throw invalid_argument("ID must be a positive integer.");
+    }
+    
     validate_transport(bus_name, type, license_plate, capacity);
 
     MYSQL *connection = db.get_connection();
@@ -190,7 +142,7 @@ void Transport::update_transport(const string &bus_name, const string &type, con
 
     my_ulonglong affected = save_transport(connection, sql_query, bus_name, type, license_plate, capacity, id);
     if (affected == 0) {
-        cout << "No changes: ID not found, values unchanges, or capacity conficts with tickets.\n";
+        cout << "No changes: ID not found, values unchanged, or capacity conflicts with tickets.\n";
     } else {
         cout << "Transport updated successfully!" << endl;
     }

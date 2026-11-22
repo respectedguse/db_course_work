@@ -1,69 +1,14 @@
 #include "driver.hpp"
+#include "ui/table.hpp"
 
 #include <iostream>
 #include <stdexcept>
 #include <string>
-#include <vector>
-#include <array>
-#include <algorithm>
 #include <memory>
 
 using namespace std;
 
-static size_t text_width(const string &text) {
-    size_t width = 0;
-    for (unsigned char ch : text) {
-        if ((ch & 0xC0) != 0x80) {
-            ++width;
-        }
-    }
-    return width;
-}
-
 Driver::Driver(Database &database) : db(database) {}
-
-void Driver::print_drivers(MYSQL_RES *result) {
-    array<string, 3> headers = {"ID", "Surname", "Name"};
-    array<size_t, 3> widths{};
-    vector<array<string, 3>> rows;
-
-    for (size_t i = 0; i < headers.size(); ++i) {
-        widths[i] = text_width(headers[i]);
-    }
-
-    MYSQL_ROW row;
-    while ((row = mysql_fetch_row(result)) != nullptr) {
-        array<string, 3> values;
-        for (size_t i = 0; i < values.size(); ++i) {
-            values[i] = row[i] ? row[i] : "NULL";
-            widths[i] = max(widths[i], text_width(values[i]));
-        }
-        rows.push_back(values);
-    }
-
-    auto print_line = [&]() {
-        cout << '+';
-        for (size_t width : widths) {
-            cout << string(width + 2, '-') << '+';
-        }
-        cout << '\n';
-    };
-
-    auto print_row = [&](const array<string, 3> &values) {
-        print_line();
-        cout << '|';
-        for (size_t i = 0; i < values.size(); ++i) {
-            cout << ' ' << values[i] << string(widths[i] - text_width(values[i]), ' ') << " |";
-        }
-        cout << '\n';
-    };
-
-    print_row(headers);
-    for (const auto &values : rows) {
-        print_row(values);
-    }
-    print_line();
-}
 
 void Driver::show_all_drivers() {
     MYSQL *connection = db.get_connection();
@@ -79,7 +24,7 @@ void Driver::show_all_drivers() {
     }
 
     cout << "\nAll drivers:\n";
-    print_drivers(result.get());
+    ui::print_mysql_table(result.get(), {"ID", "Surname", "Name"});
     cout << "\nTotal records: " << mysql_num_rows(result.get()) << endl;
 }
 
@@ -105,7 +50,7 @@ void Driver::find_driver_by_id(int id) {
     }
 
     cout << "Driver information for ID " << id << ":\n";
-    print_drivers(result.get());
+    ui::print_mysql_table(result.get(), {"ID", "Surname", "Name"});
 }
 
 static my_ulonglong save_driver(MYSQL *connection, const string &query, const string &surname, const string &name, int id = 0) {
@@ -145,10 +90,10 @@ static my_ulonglong save_driver(MYSQL *connection, const string &query, const st
 }
 
 void Driver::validate_driver(const string &surname, const string &name) {
-    if (surname.find_first_not_of(" \t\r\n") == string::npos || text_width(surname) > 100 || surname.find_first_of("\t\r\n") != string::npos) {
+    if (surname.find_first_not_of(" \t\r\n") == string::npos || ui::text_width(surname) > 100 || surname.find_first_of("\t\r\n") != string::npos) {
         throw invalid_argument("Surname must contain 1-100 characters on one line.");
     }
-    if (name.find_first_not_of(" \t\r\n") == string::npos || text_width(name) > 100 || name.find_first_of("\t\r\n") != string::npos) {
+    if (name.find_first_not_of(" \t\r\n") == string::npos || ui::text_width(name) > 100 || name.find_first_of("\t\r\n") != string::npos) {
         throw invalid_argument("Name must contain 1-100 characters on one line.");
     }
 }
