@@ -11,7 +11,7 @@ private:
     void validate_station(const std::string &name, const std::string &address, const std::string &phone_number);
 
 public:
-    Station(Database &database);
+    explicit Station(Database &database);
 
     void show_all_stations();
     void find_station_by_id(int id);

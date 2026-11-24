@@ -11,7 +11,7 @@ private:
     void validate_driver(const std::string &surname, const std::string &name);
 
 public:
-    Driver(Database &database);
+    explicit Driver(Database &database);
 
     void show_all_drivers();
     void find_driver_by_id(int id);
