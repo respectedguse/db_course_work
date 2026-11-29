@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>BusStation · Керування автостанцією</title>
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar" id="sidebar" aria-label="Навігація">
+      <div class="brand"><span class="brand-square">Б</span><span>BusStation<small>Система автостанції</small></span></div>
+      <div class="nav-label">РОБОЧЕ МІСЦЕ</div>
+      <nav id="navigation">
+        <button class="nav-item active" data-page="dashboard"><span class="nav-icon">▦</span>Огляд</button>
+        <button class="nav-item" data-page="transport"><span class="nav-icon">▤</span>Транспорт</button>
+        <button class="nav-item" data-page="drivers"><span class="nav-icon">♙</span>Водії</button>
+        <button class="nav-item" data-page="stations"><span class="nav-icon">⌖</span>Автостанції</button>
+        <button class="nav-item" data-page="passengers"><span class="nav-icon">♧</span>Пасажири</button>
+        <button class="nav-item" data-page="routes"><span class="nav-icon">⑂</span>Маршрути</button>
+        <button class="nav-item" data-page="trips"><span class="nav-icon">▣</span>Рейси й розклад</button>
+        <button class="nav-item" data-page="tickets"><span class="nav-icon">▥</span>Квитки та бронювання</button>
+        <button class="nav-item" data-page="search"><span class="nav-icon">⌕</span>Пошук маршруту</button>
+        <button class="nav-item" data-page="reports"><span class="nav-icon">▨</span>Звіти</button>
+      </nav>
+    </aside>
+    <div class="workspace">
+      <header class="topbar">
+        <div class="top-left">
+          <button class="mobile-toggle" id="mobile-toggle" aria-label="Відкрити меню">☰</button>
+          <span class="crumb">BUSSTATION</span>
+          <span class="crumb-separator">/</span>
+          <span id="current-crumb">Огляд</span>
+        </div>
+        <div class="top-right">
+          <div class="server-pill" id="server-pill"><i></i><span>Перевірка...</span></div>
+          <button type="button" class="icon-button" id="refresh" title="Оновити" aria-label="Оновити">↻</button>
+        </div>
+      </header>
+      <main class="main-area">
+        <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+        <section id="view" aria-live="polite"></section>
+      </main>
+    </div>
+  </div>
+  <dialog id="modal" class="modal" aria-labelledby="modal-title">
+    <div class="modal-heading"><h2 id="modal-title"></h2><button type="button" class="close-button" id="modal-close" aria-label="Закрити">×</button></div>
+    <form id="modal-form" class="modal-form"><div id="modal-body" class="modal-body"></div><div class="modal-footer" id="modal-footer"></div></form>
+  </dialog>
+</body>
+</html>
