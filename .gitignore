@@ -9,4 +9,4 @@ out/
 *.exe
 
 .vscode/
-.idea/
+.idea/ 

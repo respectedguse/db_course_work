@@ -1,4 +1,5 @@
-cmake_minimum_required((VERSION 3.16))
+cmake_minimum_required(VERSION 3.16)
+
 project(BusStation)
 
 set(CMAKE_CXX_STANDARD 17)
@@ -13,6 +14,10 @@ find_path(MARIADB_INCLUDE_DIR
 find_library(MARIADB_LIBRARY
     NAMES mariadb mysqlclient
 )
+
+if(NOT MARIADB_INCLUDE_DIR OR NOT MARIADB_LIBRARY)
+    message(FATAL_ERROR "MariaDB/MySQL C client library or headers not found.")
+endif()
 
 file(GLOB_RECURSE SRC_FILES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp"
