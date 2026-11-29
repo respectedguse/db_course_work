@@ -30,8 +30,6 @@ core.*
 *.tmp
 
 .env
-.env.*
-!.env.example
 /config/database.ini
 /config/local.ini
 
