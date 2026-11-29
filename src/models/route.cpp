@@ -11,6 +11,53 @@ using namespace std;
 
 Route::Route(Database &database) : db(database) {}
 
+vector<vector<string>> Route::get_all_routes() {
+    const string query =
+        "SELECT r.id, r.number_route, a.name, b.name FROM route r "
+        "JOIN bus_station a ON a.id = r.id_begin_station "
+        "JOIN bus_station b ON b.id = r.id_end_station "
+        "ORDER BY r.id";
+    return crud::select(db.get_connection(), query);
+}
+
+vector<vector<string>> Route::get_route_by_id(int id) {
+    string id_str = crud::id(id);
+    const string query =
+        "SELECT r.id, r.number_route, a.name, b.name FROM route r "
+        "JOIN bus_station a ON a.id = r.id_begin_station "
+        "JOIN bus_station b ON b.id = r.id_end_station "
+        "WHERE r.id = " + id_str;
+    return crud::select(db.get_connection(), query);
+}
+
+vector<vector<string>> Route::get_route_stops_table(int id) {
+    string id_str = crud::id(id);
+    const string query =
+        "SELECT s.station_order, s.id_station, b.name, s.dist_prev_station "
+        "FROM route_stops s JOIN bus_station b ON b.id = s.id_station "
+        "WHERE s.id_route = " + id_str + " ORDER BY s.station_order";
+    return crud::select(db.get_connection(), query);
+}
+
+vector<RouteStop> Route::get_route_stops(int id) {
+    string id_str = crud::id(id);
+    auto rows = crud::select(
+        db.get_connection(),
+        "SELECT id_station, dist_prev_station FROM route_stops "
+        "WHERE id_route = " + id_str + " ORDER BY station_order"
+    );
+    if (rows.empty()) {
+        throw runtime_error("Route not found or has no stops.");
+    }
+
+    vector<RouteStop> stops;
+    stops.reserve(rows.size());
+    for (const auto &row : rows) {
+        stops.push_back({stoi(row.at(0)), stod(row.at(1))});
+    }
+    return stops;
+}
+
 void Route::show_all_routes() {
     const string query = 
         "SELECT r.id, r.number_route, a.name, b.name FROM route r "
@@ -144,23 +191,4 @@ void Route::delete_route(int id) {
     tx.commit();
 
     cout << "Route deleted successfully." << endl;
-}
-
-vector<RouteStop> Route::get_route_stops(int id) {
-    string id_str = crud::id(id);
-    auto rows = crud::select(
-        db.get_connection(),
-        "SELECT id_station, dist_prev_station FROM route_stops "
-        "WHERE id_route = " + id_str + " ORDER BY station_order"
-    );
-    if (rows.empty()) {
-        throw runtime_error("Route not found or has no stops.");
-    }
-
-    vector<RouteStop> stops;
-    stops.reserve(rows.size());
-    for (const auto &row : rows) {
-        stops.push_back({stoi(row.at(0)), stod(row.at(1))});
-    }
-    return stops;
 }

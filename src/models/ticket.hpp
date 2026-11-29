@@ -13,6 +13,12 @@ private:
 public:
     explicit Ticket(Database &database);
 
+    std::vector<std::vector<std::string>> get_all_tickets();
+    std::vector<std::vector<std::string>> get_tickets_by_trip(int id_trip);
+    std::vector<std::vector<std::string>> get_ticket_by_id(int id);
+    std::vector<std::vector<std::string>> get_ticket_by_code(const std::string &code_ticket);
+    std::vector<std::vector<std::string>> get_ticket_form_data(int id);
+
     void show_all_tickets();
     void show_tickets_by_trip(int id);
     void show_available_places(int id_trip, int id_station_dispatch, int id_station_arrive);

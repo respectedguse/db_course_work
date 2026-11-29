@@ -11,6 +11,17 @@ using namespace std;
 
 Driver::Driver(Database &database) : db(database) {}
 
+vector<vector<string>> Driver::get_all_drivers() {
+    const char *query = "SELECT id, surname, name FROM driver ORDER BY id";
+    return crud::select(db.get_connection(), query);
+}
+
+vector<vector<string>> Driver::get_driver_by_id(int id) {
+    string id_str = crud::id(id);
+    const string query = "SELECT id, surname, name FROM driver WHERE id = " + id_str;
+    return crud::select(db.get_connection(), query);
+}
+
 void Driver::show_all_drivers() {
     const char *query = "SELECT id, surname, name FROM driver ORDER BY id";
     auto rows = crud::select(db.get_connection(), query);

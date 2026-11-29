@@ -11,6 +11,21 @@ using namespace std;
 
 Transport::Transport(Database &database) : db(database) {}
 
+vector<vector<string>> Transport::get_all_transport() {
+    const string query =
+        "SELECT id, bus_name, type, license_plate, amount_places "
+        "FROM transport ORDER BY id";
+    return crud::select(db.get_connection(), query);
+}
+
+vector<vector<string>> Transport::get_transport_by_id(int id) {
+    string id_str = crud::id(id);
+    const string query =
+        "SELECT id, bus_name, type, license_plate, amount_places "
+        "FROM transport WHERE id = " + id_str;
+    return crud::select(db.get_connection(), query);
+}
+
 void Transport::show_all_transport() {
     const string query = "SELECT id, bus_name, type, license_plate, amount_places FROM transport ORDER BY id";
 

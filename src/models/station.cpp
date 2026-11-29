@@ -11,6 +11,17 @@ using namespace std;
 
 Station::Station(Database &database) : db(database) {}
 
+vector<vector<string>> Station::get_all_stations() {
+    const string query = "SELECT id, name, address, phone_number FROM bus_station ORDER BY id";
+    return crud::select(db.get_connection(), query);
+}
+
+vector<vector<string>> Station::get_station_by_id(int id) {
+    string id_str = crud::id(id);
+    const string query = "SELECT id, name, address, phone_number FROM bus_station WHERE id = " + id_str;
+    return crud::select(db.get_connection(), query);
+}
+
 void Station::show_all_stations() {
     const string query = "SELECT id, name, address, phone_number FROM bus_station ORDER BY id";
 

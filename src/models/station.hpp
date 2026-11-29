@@ -2,7 +2,9 @@
 #define STATION_HPP
 
 #include "src/database.hpp"
+
 #include <string>
+#include <vector>
 
 class Station {
 private:
@@ -12,6 +14,9 @@ private:
 
 public:
     explicit Station(Database &database);
+
+    std::vector<std::vector<std::string>> get_all_stations();
+    std::vector<std::vector<std::string>> get_station_by_id(int id);
 
     void show_all_stations();
     void find_station_by_id(int id);

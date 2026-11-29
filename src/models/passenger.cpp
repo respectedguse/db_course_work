@@ -9,6 +9,25 @@ using namespace std;
 
 Passenger::Passenger(Database &database) : db(database) {}
 
+vector<vector<string>> Passenger::get_all_passengers() {
+    const string query = "SELECT id, surname, name, phone_number FROM passenger ORDER BY id";
+    return crud::select(db.get_connection(), query);
+}
+
+vector<vector<string>> Passenger::get_passenger_by_id(int id) {
+    string id_str = crud::id(id);
+    const string query = "SELECT id, surname, name, phone_number FROM passenger WHERE id = " + id_str;
+    return crud::select(db.get_connection(), query);
+}
+
+vector<vector<string>> Passenger::get_passenger_by_phone(const string &phone_number) {
+    crud::phone(phone_number);
+    const string query =
+        "SELECT id, surname, name, phone_number FROM passenger WHERE phone_number = " +
+        crud::sql_text(phone_number);
+    return crud::select(db.get_connection(), query);
+}
+
 void Passenger::show_all_passengers() {
     const string query = "SELECT id, surname, name, phone_number FROM passenger ORDER BY id";
     auto rows = crud::select(db.get_connection(), query);

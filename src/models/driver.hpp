@@ -2,7 +2,9 @@
 #define DRIVER_HPP
 
 #include "src/database.hpp"
+
 #include <string>
+#include <vector>
 
 class Driver {
 private:
@@ -12,6 +14,9 @@ private:
 
 public:
     explicit Driver(Database &database);
+
+    std::vector<std::vector<std::string>> get_all_drivers();
+    std::vector<std::vector<std::string>> get_driver_by_id(int id);
 
     void show_all_drivers();
     void find_driver_by_id(int id);

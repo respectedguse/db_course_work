@@ -4,12 +4,19 @@
 #include "database.hpp"
 
 #include <string>
+#include <vector>
 
 class Trip {
 private:
     Database &db;
 public:
     explicit Trip(Database &database);
+
+    std::vector<std::vector<std::string>> get_all_trips();
+    std::vector<std::vector<std::string>> get_trip_by_id(int id);
+    std::vector<std::vector<std::string>> get_trips_by_route(int route_id);
+    std::vector<std::vector<std::string>> get_trips_by_date(const std::string &date);
+    std::vector<std::vector<std::string>> get_trip_form_data(int id);
 
     void show_all_trips();
     void show_trips_by_route(int route_id);

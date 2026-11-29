@@ -4,6 +4,7 @@
 #include "src/database.hpp"
 
 #include <string>
+#include <vector>
 
 class Transport {
 private:
@@ -13,6 +14,9 @@ private:
 
 public:
     explicit Transport(Database &database);
+
+    std::vector<std::vector<std::string>> get_all_transport();
+    std::vector<std::vector<std::string>> get_transport_by_id(int id);
 
     void show_all_transport();
     void find_transport_by_id(int id);

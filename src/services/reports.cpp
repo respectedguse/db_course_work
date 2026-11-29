@@ -223,7 +223,7 @@ namespace {
 
 Reports::Reports(Database &database) : db(database) {}
 
-void Reports::show_cash_report(int year, int month) {
+CashReport Reports::get_cash_report(int year, int month) {
     if (year < 1970 || year > 9999 || month < 1 || month > 12) {
         throw invalid_argument("Invalid year or month.");
     }
@@ -239,65 +239,73 @@ void Reports::show_cash_report(int year, int month) {
         "WHERE t.ticket_status = 'SOLD' AND t.sale_date >= '" + period + "' "
         "AND t.sale_date < DATE_ADD('" + period + "', INTERVAL 1 MONTH) "
         "GROUP BY t.sale_date, r.number_route ORDER BY t.sale_date, r.number_route";
-    auto rows = crud::select(db.get_connection(), query);
 
-    long long total_tickets = 0;
+    CashReport report;
+    report.period = period.substr(0, 7);
+    report.rows = crud::select(db.get_connection(), query);
+
     long long total_cents = 0;
-    for (const auto &row : rows) {
-        total_tickets += stoll(row[2]);
+    for (const auto &row : report.rows) {
+        report.tickets += stoll(row[2]);
         total_cents += parse_money_to_cents(row[3]);
     }
-
-    cout << "\nMONTHLY CASH REPORT: " << period.substr(0, 7) << "\n";
-    cout << "Based on sale date, not trip departure date. Only SOLD tickets.\n";
-    ui::print_table({"Sale date", "Route", "Tickets sold", "Total UAH"}, rows);
-    cout << "TOTAL: " << total_tickets << " ticket(s), " << format_money(total_cents) << " UAH\n";
+    report.total_uah = format_money(total_cents);
+    return report;
 }
 
-void Reports::show_route_load(const string &date_from, const string &date_to) {
+RouteLoadReport Reports::get_route_load(const string &date_from, const string &date_to) {
     auto data = load_report_data(db.get_connection(), date_from, date_to);
-    vector<vector<string>> rows;
+
+    RouteLoadReport report;
     for (const auto &entry : data.route_info) {
         int route_id = entry.first;
         const UsageStats &s = data.routes[route_id];
-        rows.push_back({
-            to_string(route_id),
-            entry.second.number,
-            to_string(s.trips),
-            to_string(s.tickets),
-            format_decimal(s.passenger_km),
-            format_decimal(s.seat_km),
-            format_load_percent(s)
-        });
+        report.rows.push_back({ to_string(route_id), entry.second.number, to_string(s.trips), to_string(s.tickets), format_decimal(s.passenger_km), format_decimal(s.seat_km), format_load_percent(s) });
     }
-
-    cout << "\nROUTE LOAD REPORT: " << date_from << " to " << date_to << "\n";
-    cout << "Load = SOLD passenger-km / available seat-km * 100%. BOOKED and CANCELLED excluded.\n";
-    ui::print_table({"ID", "Route", "Trips", "Tickets", "Passenger-km", "Seat-km", "Load"}, rows);
+    return report;
 }
 
-void Reports::show_bus_driver_load(const string &date_from, const string &date_to) {
+BusDriverLoadReport Reports::get_bus_driver_load(const string &date_from, const string &date_to) {
     auto data = load_report_data(db.get_connection(), date_from, date_to);
-    cout << "\nTRANSPORT AND DRIVER REPORT: " << date_from << " to " << date_to << "\n";
-    cout << "Period is filtered by trip departure date; passenger counts include SOLD tickets only.\n";
 
-    vector<vector<string>> buses;
+    BusDriverLoadReport report;
     for (const auto &entry : data.bus_names) {
         int id = entry.first;
         const UsageStats &s = data.buses[id];
-        buses.push_back({to_string(id), entry.second, to_string(s.trips), format_decimal(s.distance_km), to_string(s.tickets), format_load_percent(s)});
+        report.buses.push_back({ to_string(id), entry.second, to_string(s.trips), format_decimal(s.distance_km), to_string(s.tickets), format_load_percent(s) });
     }
 
-    cout << "\nTransport utilization:\n";
-    ui::print_table({"ID", "Transport / plate", "Trips", "Km driven", "Tickets", "Seat load"}, buses);
-
-    vector<vector<string>> drivers;
     for (const auto &entry : data.driver_names) {
         int id = entry.first;
         const UsageStats &s = data.drivers[id];
-        drivers.push_back({to_string(id), entry.second, to_string(s.trips), format_decimal(s.driving_minutes / 60.0), format_decimal(s.distance_km), to_string(s.tickets), format_load_percent(s)});
+        report.drivers.push_back({ to_string(id), entry.second, to_string(s.trips), format_decimal(s.driving_minutes / 60.0), format_decimal(s.distance_km), to_string(s.tickets), format_load_percent(s) });
     }
+    return report;
+}
+
+void Reports::show_cash_report(int year, int month) {
+    const auto report = get_cash_report(year, month);
+    cout << "\nMONTHLY CASH REPORT: " << report.period << "\n";
+    cout << "Based on sale date, not trip departure date. Only SOLD tickets.\n";
+    ui::print_table({"Sale date", "Route", "Tickets sold", "Total UAH"}, report.rows);
+    cout << "TOTAL: " << report.tickets << " ticket(s), " << report.total_uah << " UAH\n";
+}
+
+void Reports::show_route_load(const string &date_from, const string &date_to) {
+    const auto report = get_route_load(date_from, date_to);
+    cout << "\nROUTE LOAD REPORT: " << date_from << " to " << date_to << "\n";
+    cout << "Load = SOLD passenger-km / available seat-km * 100%. BOOKED and CANCELLED excluded.\n";
+    ui::print_table({"ID", "Route", "Trips", "Tickets", "Passenger-km", "Seat-km", "Load"}, report.rows);
+}
+
+void Reports::show_bus_driver_load(const string &date_from, const string &date_to) {
+    const auto report = get_bus_driver_load(date_from, date_to);
+    cout << "\nTRANSPORT AND DRIVER REPORT: " << date_from << " to " << date_to << "\n";
+    cout << "Period is filtered by trip departure date; passenger counts include SOLD tickets only.\n";
+
+    cout << "\nTransport utilization:\n";
+    ui::print_table({"ID", "Transport / plate", "Trips", "Km driven", "Tickets", "Seat load"}, report.buses);
 
     cout << "\nDriver workload:\n";
-    ui::print_table({"ID", "Driver", "Trips", "Driving hours", "Km driven", "Tickets", "Seat load"}, drivers);
+    ui::print_table({"ID", "Driver", "Trips", "Driving hours", "Km driven", "Tickets", "Seat load"}, report.drivers);
 }

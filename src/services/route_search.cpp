@@ -25,7 +25,7 @@ namespace {
     };
 
     bool is_leap(int year) {
-        return year % 4 == 0 && (year %100 != 0 || year % 400 == 0);
+        return year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
     }
 
     long long days_since_1970(int year, int month, int day) {
@@ -37,7 +37,7 @@ namespace {
         }
 
         for (int m = 1; m < month; ++m) {
-            days += month_days[m-1];
+            days += month_days[m - 1];
             if (m == 2 && is_leap(year)) {
                 ++days;
             }
@@ -84,7 +84,7 @@ namespace {
         if (calendar == nullptr) {
             throw runtime_error("Cannot format date/time.");
         }
-        
+
         ostringstream output;
         output << put_time(calendar, "%Y-%m-%d %H:%M");
         return output.str();
@@ -97,7 +97,7 @@ namespace {
 
 RouteSearch::RouteSearch(Database &database) : db(database) {}
 
-void RouteSearch::show_direct_routes(int from_station, int to_station) {
+vector<vector<string>> RouteSearch::get_direct_routes(int from_station, int to_station) {
     string from = crud::id(from_station);
     string to = crud::id(to_station);
     if (from_station == to_station) {
@@ -110,7 +110,11 @@ void RouteSearch::show_direct_routes(int from_station, int to_station) {
         "JOIN route_stops a ON a.id_route = r.id AND a.id_station = " + from + " "
         "JOIN route_stops b ON b.id_route = r.id AND b.id_station = " + to + " "
         "WHERE a.station_order < b.station_order ORDER BY r.number_route";
-    auto rows = crud::select(db.get_connection(), query);
+    return crud::select(db.get_connection(), query);
+}
+
+void RouteSearch::show_direct_routes(int from_station, int to_station) {
+    auto rows = get_direct_routes(from_station, to_station);
 
     cout << "\nDirect routes:\n";
     ui::print_table({"Route ID", "Route number", "From stop #", "To stop #"}, rows);
@@ -130,7 +134,7 @@ vector<SearchOption> RouteSearch::find_routes(int from_station, int to_station, 
 
     long long requested = parse_departure(date, earliest_time);
     const long long horizon = requested + 48 * 60;
-    const int transfer_buffer = 15; 
+    const int transfer_buffer = 15;
 
     MYSQL *connection = db.get_connection();
     const string start_date_time = date + " " + earliest_time + ":00";
@@ -198,7 +202,9 @@ vector<SearchOption> RouteSearch::find_routes(int from_station, int to_station, 
     }
 
     for (auto &entry : outgoing) {
-        sort(entry.second.begin(), entry.second.end(), [](const SearchLeg &a, const SearchLeg &b) { return a.departure_minute < b.departure_minute; });
+        sort(entry.second.begin(), entry.second.end(), [](const SearchLeg &a, const SearchLeg &b) {
+            return a.departure_minute < b.departure_minute;
+        });
     }
 
     vector<SearchOption> results;
@@ -247,7 +253,7 @@ vector<SearchOption> RouteSearch::find_routes(int from_station, int to_station, 
     });
 
     if (results.size() > 10) {
-        results.resize(10); 
+        results.resize(10);
     }
 
     return results;
@@ -268,11 +274,10 @@ void RouteSearch::show_routes(int from_station, int to_station, const string &da
         const auto &option = options[i];
 
         cout << "\nOption " << i + 1 << " | Transfers: " << option.transfers << " | Journey: " << format_duration(option.duration_minutes) << "\n";
-        
+
         vector<vector<string>> rows;
         for (const auto &leg : option.legs) {
-            rows.push_back({to_string(leg.trip_id), leg.route_number, leg.from_name, leg.to_name,
-                            leg.departure, leg.arrival});
+            rows.push_back({to_string(leg.trip_id), leg.route_number, leg.from_name, leg.to_name, leg.departure, leg.arrival});
         }
 
         ui::print_table({"Trip ID", "Route", "From", "To", "Departure*", "Arrival*"}, rows);

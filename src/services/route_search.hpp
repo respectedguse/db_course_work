@@ -33,6 +33,8 @@ private:
 public:
     explicit RouteSearch(Database &database);
 
+    std::vector<std::vector<std::string>> get_direct_routes(int from_station, int to_station);
+
     void show_direct_routes(int from_station, int to_station);
     void show_routes(int from_station, int to_station, const std::string &date, const std::string &earliest_time = "00:00", int max_transfers = 2);
 
