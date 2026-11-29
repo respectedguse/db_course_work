@@ -1,5 +1,5 @@
 #include "src/database.hpp"
-#include "src/database_initializer.hpp"
+#include "src/db_initializer.hpp"
 #include "src/ui/menu.hpp"
 #include "src/web/web_server.hpp"
 

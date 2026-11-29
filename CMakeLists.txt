@@ -21,8 +21,8 @@ if(NOT MARIADB_INCLUDE_DIR OR NOT MARIADB_LIBRARY)
     message(FATAL_ERROR "MariaDB/MySQL C client library or headers not found.")
 endif()
 
-if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/third_party/httplib.h" OR NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/third_party/json.hpp")
-    message(FATAL_ERROR "Missing third_party headers. Run: bash third_party/fetch_dependencies.sh")
+if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/external/httplib.h" OR NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/external/json.hpp")
+    message(FATAL_ERROR "Missing external headers. Run: bash external/fetch_dependencies.sh")
 endif()
 
 file(GLOB_RECURSE SRC_FILES CONFIGURE_DEPENDS
@@ -41,7 +41,7 @@ target_include_directories(${PROJECT_NAME} PRIVATE
 )
 
 target_include_directories(${PROJECT_NAME} SYSTEM PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}/third_party"
+    "${CMAKE_CURRENT_SOURCE_DIR}/external"
 )
 
 target_link_libraries(${PROJECT_NAME} PRIVATE
