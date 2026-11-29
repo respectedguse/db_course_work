@@ -145,3 +145,22 @@ void Route::delete_route(int id) {
 
     cout << "Route deleted successfully." << endl;
 }
+
+vector<RouteStop> Route::get_route_stops(int id) {
+    string id_str = crud::id(id);
+    auto rows = crud::select(
+        db.get_connection(),
+        "SELECT id_station, dist_prev_station FROM route_stops "
+        "WHERE id_route = " + id_str + " ORDER BY station_order"
+    );
+    if (rows.empty()) {
+        throw runtime_error("Route not found or has no stops.");
+    }
+
+    vector<RouteStop> stops;
+    stops.reserve(rows.size());
+    for (const auto &row : rows) {
+        stops.push_back({stoi(row.at(0)), stod(row.at(1))});
+    }
+    return stops;
+}

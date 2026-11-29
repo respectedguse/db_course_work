@@ -6,5 +6,7 @@
 #include "station.hpp"
 #include "passenger.hpp"
 #include "route.hpp"
+#include "trip.hpp"
+#include "ticket.hpp"
 
 #endif

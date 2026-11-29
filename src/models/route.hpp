@@ -24,6 +24,8 @@ public:
     void add_route(const std::string &number_route, const std::vector<RouteStop> &stops);
     void update_route(int id, const std::string &number_route, const std::vector<RouteStop> &stops);
     void delete_route(int id);
+
+    std::vector<RouteStop> get_route_stops(int id);
 };
 
 #endif
