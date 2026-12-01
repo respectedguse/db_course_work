@@ -92,15 +92,42 @@ namespace {
         }
     }
 
-    string create_ticket(MYSQL *connection, int id_trip, int passenger, int seat, int from, int to, double price, bool sold) {
+    class PassengerInput {
+    public:
+        string surname;
+        string name;
+        string phone;
+    };
+
+    void validate_person(const PassengerInput &person) {
+        crud::text(person.surname, 100, "Passenger surname");
+        crud::text(person.name, 100, "Passenger name");
+        crud::phone(person.phone);
+    }
+
+    string resolve_person(MYSQL *connection, const PassengerInput &person) {
+        const auto rows = crud::select(connection, "SELECT id, surname, name FROM passenger WHERE phone_number = " + crud::sql_text(person.phone) + " LIMIT 1 FOR UPDATE");
+        if (!rows.empty()) {
+            if (rows[0][1] != person.surname || rows[0][2] != person.name) {
+                throw invalid_argument("This phone number belongs to another passenger. Select the matching record or correct the name.");
+            }
+            return rows[0][0];
+        }
+        const auto inserted = crud::write(connection, "INSERT INTO passenger (surname, name, phone_number) VALUES (?, ?, ?)", {person.surname, person.name, person.phone});
+        return to_string(inserted.id);
+    }
+
+    string create_ticket(MYSQL *connection, int id_trip, int passenger, int seat, int from, int to, double price, bool sold, const PassengerInput *details = nullptr) {
         string trip = crud::id(id_trip);
-        string person = crud::id(passenger);
+        string person = details ? "" : crud::id(passenger);
+        if (details) validate_person(*details);
         string amount = crud::decimal(price, 999999.99, "Ticket price");
 
         crud::Transaction tx(connection);
         lock_trip(connection, trip);
         require_future_trip(connection, trip);
         validate_seat(connection, trip, seat, from, to);
+        if (details) person = resolve_person(connection, *details);
 
         auto codes = crud::select(connection, "SELECT UUID()");
         string code = codes.at(0).at(0);
@@ -231,6 +258,16 @@ string Ticket::buy_ticket(int id_trip, int id_passenger, int place_number, int i
     return create_ticket(db.get_connection(), id_trip, id_passenger, place_number, id_station_dispatch, id_station_arrive, ticket_price, true);
 }
 
+string Ticket::book_ticket_with_passenger(int id_trip, const string &surname, const string &name, const string &phone, int place_number, int id_station_dispatch, int id_station_arrive, double ticket_price) {
+    const PassengerInput details{surname, name, phone};
+    return create_ticket(db.get_connection(), id_trip, 0, place_number, id_station_dispatch, id_station_arrive, ticket_price, false, &details);
+}
+
+string Ticket::buy_ticket_with_passenger(int id_trip, const string &surname, const string &name, const string &phone, int place_number, int id_station_dispatch, int id_station_arrive, double ticket_price) {
+    const PassengerInput details{surname, name, phone};
+    return create_ticket(db.get_connection(), id_trip, 0, place_number, id_station_dispatch, id_station_arrive, ticket_price, true, &details);
+}
+
 void Ticket::sell_booked_ticket(const string &code_ticket) {
     crud::text(code_ticket, 40, "Ticket code");
 
@@ -263,25 +300,35 @@ void Ticket::cancel_booking(const string &code_ticket) {
     cout << "Booking cancelled successfully." << endl;
 }
 
-void Ticket::update_ticket(int id, int id_passenger, int place_number, int id_station_dispatch, int id_station_arrive, double ticket_price) {
-    string id_str = crud::id(id);
-    string passenger = crud::id(id_passenger);
-    string price = crud::decimal(ticket_price, 999999.99, "Ticket price");
+namespace {
+    void update_ticket_impl(MYSQL *connection, int id, int passenger_id, const PassengerInput *details, int place_number, int id_station_dispatch, int id_station_arrive, double ticket_price) {
+        string id_str = crud::id(id);
+        string passenger_key = details ? "" : crud::id(passenger_id);
+        if (details) validate_person(*details);
+        string price = crud::decimal(ticket_price, 999999.99, "Ticket price");
 
-    MYSQL *connection = db.get_connection();
-    crud::Transaction tx(connection);
+        crud::Transaction tx(connection);
+        const auto row = lock_ticket(connection, "id = " + id_str);
+        if (row[2] != "BOOKED") {
+            throw runtime_error("Only an active booking can be updated.");
+        }
+        require_future_trip(connection, row[1]);
+        validate_seat(connection, row[1], place_number, id_station_dispatch, id_station_arrive, id_str);
+        if (details) passenger_key = resolve_person(connection, *details);
 
-    auto row = lock_ticket(connection, "id = " + id_str);
-    if (row[2] != "BOOKED") {
-        throw runtime_error("Only an active booking can be updated.");
+        crud::write(connection, "UPDATE ticket SET id_passenger = ?, place_number = ?, id_station_dispatch = ?, id_station_arrive = ?, ticket_price = ? WHERE id = ?", {passenger_key, to_string(place_number), to_string(id_station_dispatch), to_string(id_station_arrive), price, id_str});
+        tx.commit();
+        cout << "Booking updated successfully." << endl;
     }
+}
 
-    require_future_trip(connection, row[1]);
-    validate_seat(connection, row[1], place_number, id_station_dispatch, id_station_arrive, id_str);
+void Ticket::update_ticket(int id, int id_passenger, int place_number, int id_station_dispatch, int id_station_arrive, double ticket_price) {
+    update_ticket_impl(db.get_connection(), id, id_passenger, nullptr, place_number, id_station_dispatch, id_station_arrive, ticket_price);
+}
 
-    crud::write(connection, "UPDATE ticket SET id_passenger = ?, place_number = ?, id_station_dispatch = ?, id_station_arrive = ?, ticket_price = ? WHERE id = ?", {passenger, to_string(place_number), to_string(id_station_dispatch), to_string(id_station_arrive), price, id_str});
-    tx.commit();
-    cout << "Booking updated successfully." << endl;
+void Ticket::update_ticket_with_passenger(int id, const string &surname, const string &name, const string &phone, int place_number, int id_station_dispatch, int id_station_arrive, double ticket_price) {
+    const PassengerInput details{surname, name, phone};
+    update_ticket_impl(db.get_connection(), id, 0, &details, place_number, id_station_dispatch, id_station_arrive, ticket_price);
 }
 
 void Ticket::delete_ticket(int id) {

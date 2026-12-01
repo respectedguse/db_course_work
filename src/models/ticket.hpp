@@ -31,6 +31,10 @@ public:
     std::string book_ticket(int id_trip, int id_passenger, int place_number, int id_station_dispatch, int id_station_arrive, double ticket_price);
     std::string buy_ticket(int id_trip, int id_passenger, int place_number, int id_station_dispatch, int id_station_arrive, double ticket_price);
 
+    std::string book_ticket_with_passenger(int id_trip, const std::string &surname, const std::string &name, const std::string &phone, int place_number, int id_station_dispatch, int id_station_arrive, double ticket_price);
+    std::string buy_ticket_with_passenger(int id_trip, const std::string &surname, const std::string &name, const std::string &phone, int place_number, int id_station_dispatch, int id_station_arrive, double ticket_price);
+    void update_ticket_with_passenger(int id, const std::string &surname, const std::string &name, const std::string &phone, int place_number, int id_station_dispatch, int id_station_arrive, double ticket_price);
+
     void sell_booked_ticket(const std::string &code_ticket);
     void cancel_booking(const std::string &code_ticket);
 

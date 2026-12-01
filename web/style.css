@@ -438,6 +438,33 @@ th {
   font-weight: 700;
 }
 
+/* Clicking any column header toggles ascending/descending sorting. */
+th.sortable-column { padding: 0; }
+.sort-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 40px;
+  padding: 11px 15px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  color: inherit;
+  font: inherit;
+  font-weight: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.sort-button:hover { background: #e9f3ef; color: #1e685b; }
+.sort-button:focus-visible { outline: 2px solid #1b715f; outline-offset: -2px; }
+.sortable-column[aria-sort="ascending"] .sort-button,
+.sortable-column[aria-sort="descending"] .sort-button { color: #1e685b; }
+.sort-icon { font-size: 13px; line-height: 1; opacity: .7; }
+
 th,
 td {
   padding: 12px 15px;
@@ -1012,4 +1039,21 @@ td .mono,
   table {
     font-size: 10px;
   }
+}
+/* Existing-passenger suggestions in the ticket form. */
+.passenger-matches { display: grid; gap: 8px; }
+.passenger-suggestions { display: flex; flex-wrap: wrap; gap: 7px; }
+.passenger-suggestions .btn.passenger-suggestion {
+  padding: 7px 10px;
+  border: 1px solid #ccdfd6;
+  background: #f4faf7;
+  color: #205b4e;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: normal;
+  text-align: left;
+}
+.passenger-suggestions .btn.passenger-suggestion:hover {
+  background: #e5f3ec;
+  border-color: #94c7b1;
 }

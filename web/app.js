@@ -223,6 +223,40 @@ function panel(title, subtitle = '') {
   return card;
 }
 
+function routeLabel(number) {
+  const route = catalogs.routes.find((r) => String(r.number_route) === String(number));
+  return route
+    ? `${number} · ${route.departure} → ${route.arrival}`
+    : String(number ?? '—');
+}
+
+function cellText(item, key, format) {
+  const raw = item[key];
+  if (raw === undefined || raw === null) return '—';
+  if (format === 'route') return routeLabel(raw);
+  if (format === 'status') {
+    return raw === 'BOOKED' ? 'Бронь' : raw === 'SOLD' ? 'Продано' : 'Скасовано';
+  }
+  return String(raw);
+}
+
+// Locale-aware sorting; numbers, monetary amounts and dates retain their natural order.
+const ukrainianSort = new Intl.Collator('uk-UA', { numeric: true, sensitivity: 'base' });
+function compareCells(left, right, key, format) {
+  const a = left[key];
+  const b = right[key];
+  if (a == null && b == null) return 0;
+  if (a == null) return 1;
+  if (b == null) return -1;
+  const normalizeNumber = (v) => String(v).trim().replace(',', '.').replace(/%$/, '');
+  const aa = normalizeNumber(a);
+  const bb = normalizeNumber(b);
+  if (/^-?\d+(?:\.\d+)?$/.test(aa) && /^-?\d+(?:\.\d+)?$/.test(bb)) {
+    return Number(aa) - Number(bb);
+  }
+  return ukrainianSort.compare(cellText(left, key, format), cellText(right, key, format));
+}
+
 function renderTable(target, columns, rows, actions = () => []) {
   const wrap = elem('div', 'table-wrap');
   if (!rows || !rows.length) {
@@ -234,47 +268,78 @@ function renderTable(target, columns, rows, actions = () => []) {
   const table = elem('table');
   const thead = elem('thead');
   const headRow = elem('tr');
-
-  for (const col of columns) {
-    headRow.append(elem('th', '', col[1]));
-  }
-
-  const hasActions = rows.some((item) => actions(item).length > 0);
-  if (hasActions) {
-    headRow.append(elem('th', 'actions', 'Дії'));
-  }
-
-  thead.append(headRow);
-  table.append(thead);
-
   const tbody = elem('tbody');
-  for (const item of rows) {
-    const tr = elem('tr');
-    for (const [key, , format] of columns) {
-      const td = elem('td');
-      const text = item[key] ?? '—';
-      if (format === 'status') {
-        const label =
-          text === 'BOOKED' ? 'Бронь' : text === 'SOLD' ? 'Продано' : 'Скасовано';
-        td.append(elem('span', `badge ${text}`, label));
-      } else {
-        td.append(elem('span', format === 'mono' ? 'mono' : '', text));
-      }
-      tr.append(td);
-    }
+  const hasActions = rows.some((item) => actions(item).length > 0);
+  // Store the last selection on the table container so filtering retains the sort order.
+  let sortKey = target.dataset.sortKey || null;
+  let sortDirection = target.dataset.sortDirection || 'asc';
+  if (sortKey && !columns.some((col) => col[0] === sortKey)) {
+    sortKey = null;
+  }
+  const headers = [];
 
-    if (hasActions) {
-      const td = elem('td', 'actions');
-      actions(item).forEach(([label, cls, callback]) => {
-        td.append(button(label, `small ${cls}`, callback));
+  function renderRows() {
+    const sorted = [...rows];
+    if (sortKey) {
+      const column = columns.find((c) => c[0] === sortKey);
+      const format = column?.[2];
+      sorted.sort((a, b) => {
+        const result = compareCells(a, b, sortKey, format);
+        return sortDirection === 'asc' ? result : -result;
       });
-      tr.append(td);
     }
-
-    tbody.append(tr);
+    headers.forEach(({ th, key, icon }) => {
+      const selected = key === sortKey;
+      th.setAttribute('aria-sort', selected ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none');
+      icon.textContent = selected ? (sortDirection === 'asc' ? '↑' : '↓') : '↕';
+    });
+    tbody.replaceChildren();
+    for (const item of sorted) {
+      const tr = elem('tr');
+      for (const [key, , format] of columns) {
+        const td = elem('td');
+        if (format === 'status') {
+          td.append(elem('span', `badge ${item[key]}`, cellText(item, key, format)));
+        } else {
+          td.append(elem('span', format === 'mono' ? 'mono' : '', cellText(item, key, format)));
+        }
+        tr.append(td);
+      }
+      if (hasActions) {
+        const td = elem('td', 'actions');
+        actions(item).forEach(([label, cls, callback]) => {
+          td.append(button(label, `small ${cls}`, callback));
+        });
+        tr.append(td);
+      }
+      tbody.append(tr);
+    }
   }
 
-  table.append(tbody);
+  for (const [key, label] of columns) {
+    const th = elem('th', 'sortable-column');
+    const sortButton = elem('button', 'sort-button');
+    sortButton.type = 'button';
+    sortButton.title = `Сортувати за стовпцем «${label}»`;
+    sortButton.append(elem('span', '', label));
+    const icon = elem('span', 'sort-icon', '↕');
+    icon.setAttribute('aria-hidden', 'true');
+    sortButton.append(icon);
+    sortButton.addEventListener('click', () => {
+      sortDirection = sortKey === key && sortDirection === 'asc' ? 'desc' : 'asc';
+      sortKey = key;
+      target.dataset.sortKey = sortKey;
+      target.dataset.sortDirection = sortDirection;
+      renderRows();
+    });
+    th.append(sortButton);
+    headers.push({ th, key, icon });
+    headRow.append(th);
+  }
+  if (hasActions) headRow.append(elem('th', 'actions', 'Дії'));
+  thead.append(headRow);
+  table.append(thead, tbody);
+  renderRows();
   wrap.append(table);
   target.append(wrap);
 }
@@ -396,6 +461,11 @@ function chooseOptions(items, label) {
 async function loadCatalogs(
   names = ['stations', 'routes', 'transport', 'drivers', 'passengers', 'trips']
 ) {
+  // Load routes before trips, so every trip label includes its route name.
+  if (names.includes('routes') && names.includes('trips')) {
+    await loadCatalogs(['routes']);
+    names = names.filter((name) => name !== 'routes');
+  }
   await Promise.all(
     names.map(async (name) => {
       const source = await api(`/api/${name}`);
@@ -410,7 +480,7 @@ async function loadCatalogs(
         } else if (name === 'drivers' || name === 'passengers') {
           label = `${x.surname} ${x.name}`;
         } else {
-          label = `Рейс №${x.id} · ${x.route_number} · ${x.date_dispatch} ${x.time_dispatch}`;
+          label = `Рейс №${x.id} · ${routeLabel(x.route_number)} · ${x.date_dispatch} ${x.time_dispatch}`;
         }
         return { ...x, label };
       });
@@ -419,6 +489,7 @@ async function loadCatalogs(
 }
 
 async function showDashboard() {
+  await loadCatalogs(['routes']);
   page(
     'Огляд системи',
     'Робоча панель автостанції. Дані оновлюються з MariaDB.',
@@ -453,7 +524,7 @@ async function showDashboard() {
   renderTable(
     tripsPanel,
     [
-      ['route_number', 'Маршрут'],
+      ['route_number', 'Маршрут', 'route'],
       ['date_dispatch', 'Дата'],
       ['time_dispatch', 'Час'],
       ['license_plate', 'Автобус'],
@@ -481,6 +552,27 @@ async function showDashboard() {
   view.append(layout);
 }
 
+// Client-side passenger search: independent and combinable surname, given name, phone filters.
+function filterPassengers(records, surnameQuery = '', nameQuery = '', phoneQuery = '') {
+  const normalizeName = (value) => String(value ?? '')
+    .normalize('NFC')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .toLocaleLowerCase('uk-UA');
+  const digitsOnly = (value) => String(value ?? '').replace(/\D/g, '');
+
+  const surname = normalizeName(surnameQuery);
+  const name = normalizeName(nameQuery);
+  const phoneEntered = String(phoneQuery ?? '').trim().length > 0;
+  const phoneDigits = digitsOnly(phoneQuery);
+
+  return records.filter((person) =>
+    (!surname || normalizeName(person.surname).includes(surname)) &&
+    (!name || normalizeName(person.name).includes(name)) &&
+    (!phoneEntered || (phoneDigits.length > 0 && digitsOnly(person.phone).includes(phoneDigits)))
+  );
+}
+
 async function showDirectory(kind) {
   const cfg = directory[kind];
   page(cfg.title, cfg.desc, [
@@ -503,43 +595,68 @@ async function showDirectory(kind) {
     ],
   ];
 
+  // All passenger records are already available via GET /api/passengers.
+  // Searching locally allows partial matches and combined criteria without API changes.
+  const records = await api(`/api/${cfg.endpoint}`);
+
+  const displayRecords = (items) => {
+    table.replaceChildren();
+    renderTable(table, cfg.columns, items, actions);
+    count.textContent = `${items.length} записів`;
+  };
+
   if (kind === 'passengers') {
     const filters = elem('div', 'filters');
+    const surname = field({
+      key: 'filter_surname',
+      label: 'Прізвище',
+      optional: true,
+      placeholder: 'Введіть прізвище',
+    });
+    const firstName = field({
+      key: 'filter_name',
+      label: "Ім'я",
+      optional: true,
+      placeholder: "Введіть ім'я",
+    });
     const phone = field({
       key: 'filter_phone',
-      label: 'Пошук за телефоном',
+      label: 'Номер телефону',
       optional: true,
       placeholder: '+380...',
     });
 
-    const run = button('Знайти', 'secondary', () =>
-      attempt(async () => {
-        const query = phone.ctrl.value
-          ? `?phone=${encodeURIComponent(phone.ctrl.value)}`
-          : '';
-        const filtered = await api(`/api/passengers${query}`);
-        table.replaceChildren();
-        renderTable(table, cfg.columns, filtered, actions);
-        count.textContent = `${filtered.length} записів`;
-      })
-    );
-
+    const applySearch = () => displayRecords(filterPassengers(
+      records, surname.ctrl.value, firstName.ctrl.value, phone.ctrl.value
+    ));
+    const run = button('Знайти', 'secondary', applySearch);
     const clear = button('Скинути', 'secondary', () => {
+      surname.ctrl.value = '';
+      firstName.ctrl.value = '';
       phone.ctrl.value = '';
-      run.click();
+      displayRecords(records);
     });
 
-    filters.append(phone.outer, run, clear);
+    // Searching works as the user types, by Enter, or by clicking «Знайти».
+    for (const control of [surname.ctrl, firstName.ctrl, phone.ctrl]) {
+      control.addEventListener('input', applySearch);
+      control.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          applySearch();
+        }
+      });
+    }
+
+    filters.append(surname.outer, firstName.outer, phone.outer, run, clear);
     card.append(filters);
   }
 
-  const rows = await api(`/api/${cfg.endpoint}`);
-  count.textContent = `${rows.length} записів`;
   const countWrap = elem('div', 'filters');
   countWrap.append(count);
   card.append(countWrap);
 
-  renderTable(table, cfg.columns, rows, actions);
+  displayRecords(records);
   card.append(table);
   view.append(card);
 }
@@ -561,6 +678,7 @@ function directoryForm(kind, record) {
 }
 
 async function showRoutes() {
+  await loadCatalogs(['routes']);
   page('Маршрути', 'Напрямки та послідовність зупинок.', [
     button('+ Новий маршрут', 'primary', () => attempt(() => routeForm(null))),
   ]);
@@ -572,7 +690,7 @@ async function showRoutes() {
     card,
     [
       ['id', 'ID'],
-      ['number_route', 'Маршрут'],
+      ['number_route', 'Маршрут', 'route'],
       ['departure', 'Звідки'],
       ['arrival', 'Куди'],
     ],
@@ -761,7 +879,7 @@ async function showTrips() {
       table,
       [
         ['id', 'ID'],
-        ['route_number', 'Маршрут'],
+        ['route_number', 'Маршрут', 'route'],
         ['license_plate', 'Автобус'],
         ['driver', 'Водій'],
         ['date_dispatch', 'Дата виїзду'],
@@ -824,7 +942,7 @@ async function tripForm(record) {
 }
 
 async function showTickets() {
-  await loadCatalogs(['trips']);
+  await loadCatalogs(['trips', 'routes']);
   page('Квитки та бронювання', 'Перевірка місць, бронювання, продаж та обробка квитків.', [
     button('+ Оформити квиток', 'primary', () => attempt(() => ticketForm(null))),
   ]);
@@ -943,7 +1061,7 @@ function confirmTicket(r, action) {
 }
 
 async function ticketForm(record) {
-  await loadCatalogs(['trips', 'passengers']);
+  await loadCatalogs(['routes', 'trips', 'passengers']);
   const detail = record ? (await api(`/api/tickets/${record.id}/details`))[0] || {} : {};
   prepareModal(record ? 'Редагувати бронювання' : 'Оформити квиток');
 
@@ -954,15 +1072,25 @@ async function ticketForm(record) {
     { key: 'id_trip', label: 'Рейс', type: 'select', choices: chooseOptions(catalogs.trips, 'рейс') },
     detail.id_trip
   );
-  const person = field(
-    {
-      key: 'id_passenger',
-      label: 'Пасажир',
-      type: 'select',
-      choices: chooseOptions(catalogs.passengers, 'пасажира'),
-    },
-    detail.id_passenger
+  const existingPerson = record
+    ? catalogs.passengers.find((p) => String(p.id) === String(detail.id_passenger))
+    : null;
+  if (record && !existingPerson) throw Error('Пасажира цього бронювання не знайдено.');
+  const surname = field(
+    { key: 'passenger_surname', label: 'Прізвище пасажира', max: 100,
+      placeholder: 'Прізвище' }, existingPerson?.surname ?? ''
   );
+  const firstName = field(
+    { key: 'passenger_name', label: "Ім'я пасажира", max: 100,
+      placeholder: "Ім'я" }, existingPerson?.name ?? ''
+  );
+  const phone = field(
+    { key: 'passenger_phone', label: 'Номер телефону', type: 'tel', max: 20,
+      placeholder: '+380...' }, existingPerson?.phone ?? ''
+  );
+  phone.ctrl.autocomplete = 'tel';
+  surname.ctrl.autocomplete = 'family-name';
+  firstName.ctrl.autocomplete = 'given-name';
   const from = field(
     { key: 'id_station_dispatch', label: 'Станція посадки', type: 'select', choices: [] },
     detail.id_station_dispatch
@@ -976,7 +1104,61 @@ async function ticketForm(record) {
     detail.ticket_price
   );
 
-  grid.append(tripField.outer, person.outer, from.outer, to.outer, price.outer);
+  grid.append(tripField.outer, surname.outer, firstName.outer, phone.outer,
+              from.outer, to.outer, price.outer);
+
+  const matches = elem('div', 'passenger-matches span-all');
+  const personHelp = elem('div', 'small-note',
+    'Введи номер телефону або ім’я. Наявного пасажира можна вибрати зі списку; нового буде додано під час оформлення квитка.');
+  matches.append(personHelp);
+  grid.append(matches);
+
+  const digits = (value) => String(value ?? '').replace(/\D/g, '');
+  function selectPassenger(item) {
+    surname.ctrl.value = item.surname;
+    firstName.ctrl.value = item.name;
+    phone.ctrl.value = item.phone;
+    personHelp.textContent = 'Знайдено пасажира в базі. Новий запис не створюватиметься.';
+    matches.querySelector('.passenger-suggestions')?.remove();
+  }
+  function updatePassengerMatches() {
+    matches.querySelector('.passenger-suggestions')?.remove();
+    const phoneTerm = digits(phone.ctrl.value);
+    const textTerm = `${surname.ctrl.value} ${firstName.ctrl.value}`.trim().toLocaleLowerCase('uk-UA');
+    const exact = catalogs.passengers.find((p) =>
+      phoneTerm.length >= 9 && digits(p.phone) === phoneTerm
+    );
+    if (exact) {
+      // A complete phone number identifies one passenger (UNIQUE in MariaDB).
+      selectPassenger(exact);
+      return;
+    }
+    if (phoneTerm.length < 3 && textTerm.length < 3) {
+      personHelp.textContent = 'Почни вводити телефон або ПІБ для пошуку пасажира.';
+      return;
+    }
+    const suggestions = catalogs.passengers.filter((p) => {
+      const phoneMatches = phoneTerm.length >= 3 && digits(p.phone).includes(phoneTerm);
+      const full = `${p.surname} ${p.name}`.toLocaleLowerCase('uk-UA');
+      const nameMatches = textTerm.length >= 3 && full.includes(textTerm);
+      return phoneMatches || nameMatches;
+    }).slice(0, 6);
+    if (!suggestions.length) {
+      personHelp.textContent = 'Збігів немає. Нового пасажира створимо разом із квитком.';
+      return;
+    }
+    personHelp.textContent = 'Знайдені пасажири — натисни, щоб підставити дані:';
+    const list = elem('div', 'passenger-suggestions');
+    suggestions.forEach((p) => {
+      list.append(button(`${p.surname} ${p.name} · ${p.phone}`,
+        'passenger-suggestion', () => selectPassenger(p)));
+    });
+    matches.append(list);
+  }
+  [surname.ctrl, firstName.ctrl, phone.ctrl].forEach((input) => {
+    input.addEventListener('input', updatePassengerMatches);
+  });
+  if (record) personHelp.textContent = 'Дані пасажира для цього бронювання.';
 
   if (record) {
     tripField.ctrl.disabled = true;
@@ -1098,9 +1280,19 @@ async function ticketForm(record) {
     if (!seatHidden.value) {
       throw Error('Вибери вільне місце.');
     }
+    if (from.ctrl.value === to.ctrl.value) {
+      throw Error('Станції посадки та виходу повинні відрізнятися.');
+    }
+    if (!/^[+\d() -]{5,20}$/.test(phone.ctrl.value.trim())) {
+      throw Error('Вкажи коректний номер телефону.');
+    }
     return {
       id_trip: Number(tripField.ctrl.value),
-      id_passenger: Number(person.ctrl.value),
+      passenger: {
+        surname: surname.ctrl.value.trim(),
+        name: firstName.ctrl.value.trim(),
+        phone: phone.ctrl.value.trim(),
+      },
       place_number: Number(seatHidden.value),
       id_station_dispatch: Number(from.ctrl.value),
       id_station_arrive: Number(to.ctrl.value),
@@ -1145,7 +1337,7 @@ async function ticketForm(record) {
 }
 
 async function showSearch() {
-  await loadCatalogs(['stations']);
+  await loadCatalogs(['stations', 'routes']);
   page('Пошук маршруту', 'Пряме сполучення або поїздка з пересадками (до двох).');
 
   const modes = elem('div', 'tabs');
@@ -1225,7 +1417,7 @@ async function showSearch() {
       renderTable(
         c,
         [
-          ['number_route', '№ маршруту'],
+          ['number_route', 'Маршрут', 'route'],
           ['from_order', 'Посадка: зупинка №'],
           ['to_order', 'Вихід: зупинка №'],
         ],
@@ -1278,7 +1470,7 @@ async function showSearch() {
           elem(
             'small',
             '',
-            `Маршрут №${leg.route_number} · Рейс ${leg.trip_id} · ${leg.departure} — ${leg.arrival}`
+            `Маршрут ${routeLabel(leg.route_number)} · Рейс ${leg.trip_id} · ${leg.departure} — ${leg.arrival}`
           )
         );
         optionCard.append(line);
@@ -1290,6 +1482,7 @@ async function showSearch() {
 }
 
 async function showReports() {
+  await loadCatalogs(['routes']);
   page('Звіти', 'Продаж квитків та завантаженість маршрутів, автобусів і водіїв.', [
     button('Друк', 'secondary', () => window.print()),
   ]);
@@ -1357,7 +1550,7 @@ async function showReports() {
         p,
         [
           ['sale_date', 'Дата продажу'],
-          ['number_route', 'Маршрут'],
+          ['number_route', 'Маршрут', 'route'],
           ['tickets_sold', 'Квитків'],
           ['total_uah', 'Виручка, грн'],
         ],
@@ -1375,7 +1568,7 @@ async function showReports() {
       renderTable(
         p,
         [
-          ['number_route', 'Маршрут'],
+          ['number_route', 'Маршрут', 'route'],
           ['trips', 'Рейсів'],
           ['tickets', 'Проданих квитків'],
           ['passenger_km', 'Пас.-км'],

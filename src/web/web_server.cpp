@@ -49,29 +49,20 @@ namespace {
         return value.substr(first, last - first);
     }
 
-    const std::vector<std::string> transport_keys = {
-        "id", "bus_name", "bus_type", "license_plate", "amount_places"
-    };
+    const std::vector<std::string> transport_keys = {"id", "bus_name", "bus_type", "license_plate", "amount_places"};
     const std::vector<std::string> driver_keys = {"id", "surname", "name"};
     const std::vector<std::string> station_keys = {"id", "name", "address", "phone"};
     const std::vector<std::string> passenger_keys = {"id", "surname", "name", "phone"};
     const std::vector<std::string> route_keys = {"id", "number_route", "departure", "arrival"};
-    const std::vector<std::string> route_stop_keys = {
-        "station_order", "id_station", "name", "dist_prev_station"
-    };
-    const std::vector<std::string> trip_keys = {
-        "id", "route_number", "license_plate", "driver",
-        "date_dispatch", "time_dispatch", "date_arrive", "time_arrive"
-    };
-    const std::vector<std::string> ticket_keys = {
-        "id", "code_ticket", "id_trip", "passenger", "place_number",
-        "departure", "arrival", "ticket_price", "ticket_status", "sale_date"
-    };
+    const std::vector<std::string> route_stop_keys = {"station_order", "id_station", "name", "dist_prev_station"};
+    const std::vector<std::string> trip_keys = {"id", "route_number", "license_plate", "driver", "date_dispatch", "time_dispatch", "date_arrive", "time_arrive"};
+    const std::vector<std::string> ticket_keys = {"id", "code_ticket", "id_trip", "passenger", "place_number", "departure", "arrival", "ticket_price", "ticket_status", "sale_date"};
 
     int positive_int(const std::string &text) {
         if (text.empty()) {
             throw std::invalid_argument("Потрібно вказати числове значення.");
         }
+
         size_t used = 0;
         long long value = 0;
         try {
@@ -79,9 +70,11 @@ namespace {
         } catch (const std::exception &) {
             throw std::invalid_argument("Некоректний цілий номер.");
         }
+        
         if (used != text.size() || value <= 0 || value > std::numeric_limits<int>::max()) {
             throw std::invalid_argument("Номер має бути додатним цілим числом.");
         }
+        
         return static_cast<int>(value);
     }
 
@@ -89,6 +82,7 @@ namespace {
         if (text.empty()) {
             throw std::invalid_argument("Числовий параметр обов'язковий.");
         }
+        
         size_t used = 0;
         long long value = 0;
         try {
@@ -96,6 +90,7 @@ namespace {
         } catch (const std::exception &) {
             throw std::invalid_argument("Некоректне ціле число.");
         }
+        
         if (used != text.size() || value < 0 || value > maximum) {
             throw std::invalid_argument("Неприпустиме числове значення.");
         }
@@ -106,6 +101,7 @@ namespace {
         if (!req.has_param(key)) {
             throw std::invalid_argument(std::string("Відсутній параметр: ") + key);
         }
+        
         return positive_int(req.get_param_value(key));
     }
 
@@ -113,6 +109,7 @@ namespace {
         if (!req.has_param(key) || req.get_param_value(key).empty()) {
             throw std::invalid_argument(std::string("Відсутній параметр: ") + key);
         }
+        
         return req.get_param_value(key);
     }
 
@@ -120,13 +117,16 @@ namespace {
         if (req.body.size() > 1024 * 1024) {
             throw std::invalid_argument("Надто великий запит.");
         }
+        
         if (req.get_header_value("Content-Type").find("application/json") == std::string::npos) {
             throw std::invalid_argument("Потрібен Content-Type: application/json.");
         }
+        
         auto data = json::parse(req.body);
         if (!data.is_object()) {
             throw std::invalid_argument("Очікується JSON-об'єкт.");
         }
+        
         return data;
     }
 
@@ -134,6 +134,7 @@ namespace {
         if (!body.contains(key) || !body.at(key).is_string()) {
             throw std::invalid_argument(std::string("Обов'язкове текстове поле: ") + key);
         }
+        
         return trim(body.at(key).get<std::string>());
     }
 
@@ -141,9 +142,11 @@ namespace {
         if (!body.contains(key) || body.at(key).is_null()) {
             return "";
         }
+        
         if (!body.at(key).is_string()) {
             throw std::invalid_argument(std::string("Некоректне поле: ") + key);
         }
+        
         return trim(body.at(key).get<std::string>());
     }
 
@@ -151,10 +154,12 @@ namespace {
         if (!body.contains(key) || !body.at(key).is_number_integer()) {
             throw std::invalid_argument(std::string("Обов'язкове ціле число: ") + key);
         }
+        
         const long long v = body.at(key).get<long long>();
         if (v <= 0 || v > std::numeric_limits<int>::max()) {
             throw std::invalid_argument(std::string("Некоректне значення: ") + key);
         }
+        
         return static_cast<int>(v);
     }
 
@@ -162,14 +167,13 @@ namespace {
         if (!body.contains(key) || !body.at(key).is_number()) {
             throw std::invalid_argument(std::string("Обов'язкове число: ") + key);
         }
+        
         return body.at(key).get<double>();
     }
 
     std::string normalized_bus_type(const json &body) {
         auto type = string_field(body, "bus_type");
-        std::transform(type.begin(), type.end(), type.begin(), [](unsigned char c) {
-            return static_cast<char>(std::toupper(c));
-        });
+        std::transform(type.begin(), type.end(), type.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
         return type;
     }
 
@@ -177,10 +181,12 @@ namespace {
         if (!body.contains("stops") || !body.at("stops").is_array()) {
             throw std::invalid_argument("Надішли список зупинок маршруту.");
         }
+
         const auto &arr = body.at("stops");
         if (arr.size() < 2 || arr.size() > 100) {
             throw std::invalid_argument("Маршрут має містити від 2 до 100 станцій.");
         }
+
         std::vector<RouteStop> result;
         result.reserve(arr.size());
         for (const auto &s : arr) {
@@ -189,6 +195,7 @@ namespace {
             }
             result.push_back({int_field(s, "id_station"), real_field(s, "dist_prev_station")});
         }
+
         return result;
     }
 
@@ -207,16 +214,7 @@ namespace {
     }
 }
 
-WebServer::WebServer(Database &database)
-    : transport(database),
-      driver(database),
-      station(database),
-      passenger(database),
-      route(database),
-      trip(database),
-      ticket(database),
-      route_search(database),
-      reports(database) {
+WebServer::WebServer(Database &database) : transport(database), driver(database), station(database), passenger(database), route(database), trip(database), ticket(database), route_search(database), reports(database) {
     register_routes();
 }
 
@@ -228,12 +226,15 @@ bool WebServer::run(const std::string &host, int port) {
             break;
         }
     }
+
     if (root.empty()) {
         throw std::runtime_error("Cannot find web/ directory with index.html, style.css, and app.js.");
     }
+
     if (!http.set_mount_point("/", root.string())) {
         throw std::runtime_error("Failed to mount static web directory.");
     }
+
     std::cout << "BusStation web: http://" << host << ':' << port << "\n";
     return http.listen(host, port);
 }
@@ -245,10 +246,7 @@ void WebServer::stop() {
 void WebServer::register_routes() {
     http.set_payload_max_length(1024 * 1024);
 
-    auto safe = [this](const httplib::Request &req,
-                       httplib::Response &res,
-                       const std::function<json()> &work,
-                       int success = 200) {
+    auto safe = [this](const httplib::Request &req, httplib::Response &res, const std::function<json()> &work, int success = 200) {
         try {
             if (req.method == "POST" || req.method == "PUT" || req.method == "DELETE") {
                 require_local_origin(req);
@@ -269,20 +267,15 @@ void WebServer::register_routes() {
         }
     };
 
-    auto get = [this, safe](const std::string &path,
-                            const std::function<json(const httplib::Request &)> &work) {
-        http.Get(path, [safe, work](const httplib::Request &req, httplib::Response &res) {
-            safe(req, res, [&]() { return json{{"data", work(req)}}; });
-        });
+    auto get = [this, safe](const std::string &path, const std::function<json(const httplib::Request &)> &work) {
+        http.Get(path, [safe, work](const httplib::Request &req, httplib::Response &res) { safe(req, res, [&]() { return json{{"data", work(req)}}; }); });
     };
 
-    auto edit = [this, safe](const std::string &path,
-                             const char *method,
-                             const std::function<json(const httplib::Request &, const json &)> &work,
-                             int status = 200) {
+    auto edit = [this, safe](const std::string &path, const char *method, const std::function<json(const httplib::Request &, const json &)> &work, int status = 200) {
         auto handler = [safe, work, status](const httplib::Request &req, httplib::Response &res) {
             safe(req, res, [&]() { return work(req, body_json(req)); }, status);
         };
+
         if (std::string(method) == "POST") {
             http.Post(path, handler);
         } else if (std::string(method) == "PUT") {
@@ -292,14 +285,13 @@ void WebServer::register_routes() {
 
     auto del = [this, safe](const std::string &path, const std::function<void(int)> &work) {
         http.Delete(path, [safe, work](const httplib::Request &req, httplib::Response &res) {
-            safe(req, res, [&]() {
+            safe(req, res, [&]() { 
                 work(positive_int(req.matches[1].str()));
                 return message_ok();
             });
         });
     };
 
-    // HEALTH
     get("/api/health", [this](const httplib::Request &) -> json {
         return {
             {"status", "ok"},
@@ -315,17 +307,9 @@ void WebServer::register_routes() {
         };
     });
 
-    // TRANSPORT
-    get("/api/transport", [this](const httplib::Request &) {
-        return objects(transport.get_all_transport(), transport_keys);
-    });
-    edit("/api/transport", "POST", [this](const httplib::Request &, const json &b) {
-        transport.add_transport(string_field(b, "bus_name"),
-                                normalized_bus_type(b),
-                                string_field(b, "license_plate"),
-                                int_field(b, "amount_places"));
-        return message_ok();
-    }, 201);
+    get("/api/transport", [this](const httplib::Request &) { return objects(transport.get_all_transport(), transport_keys); });
+    
+    edit("/api/transport", "POST", [this](const httplib::Request &, const json &b) { transport.add_transport(string_field(b, "bus_name"), normalized_bus_type(b), string_field(b, "license_plate"), int_field(b, "amount_places")); return message_ok(); }, 201);
     edit(R"(/api/transport/(\d+))", "PUT", [this](const httplib::Request &r, const json &b) {
         const int id = positive_int(r.matches[1].str());
         if (transport.get_transport_by_id(id).empty()) {
@@ -338,24 +322,22 @@ void WebServer::register_routes() {
         transport.update_transport(id, name, type, plate, places);
         return message_ok();
     });
+
     del(R"(/api/transport/(\d+))", [this](int id) {
         if (transport.get_transport_by_id(id).empty()) {
             throw std::runtime_error("Транспорт не знайдено.");
         }
         transport.delete_transport(id);
+
         if (!transport.get_transport_by_id(id).empty()) {
             throw std::runtime_error("Автобус має пов'язані рейси, видалення неможливе.");
         }
     });
 
-    // DRIVERS
-    get("/api/drivers", [this](const httplib::Request &) {
-        return objects(driver.get_all_drivers(), driver_keys);
-    });
-    edit("/api/drivers", "POST", [this](const httplib::Request &, const json &b) {
-        driver.add_driver(string_field(b, "surname"), string_field(b, "name"));
-        return message_ok();
-    }, 201);
+    get("/api/drivers", [this](const httplib::Request &) { return objects(driver.get_all_drivers(), driver_keys); });
+
+    edit("/api/drivers", "POST", [this](const httplib::Request &, const json &b) { driver.add_driver(string_field(b, "surname"), string_field(b, "name")); return message_ok(); }, 201);
+
     edit(R"(/api/drivers/(\d+))", "PUT", [this](const httplib::Request &r, const json &b) {
         const int id = positive_int(r.matches[1].str());
         if (driver.get_driver_by_id(id).empty()) {
@@ -364,6 +346,7 @@ void WebServer::register_routes() {
         driver.update_driver(id, string_field(b, "surname"), string_field(b, "name"));
         return message_ok();
     });
+
     del(R"(/api/drivers/(\d+))", [this](int id) {
         if (driver.get_driver_by_id(id).empty()) {
             throw std::runtime_error("Водія не знайдено.");
@@ -374,27 +357,21 @@ void WebServer::register_routes() {
         }
     });
 
-    // STATIONS
     get("/api/stations", [this](const httplib::Request &) {
         return objects(station.get_all_stations(), station_keys);
     });
+
     edit("/api/stations", "POST", [this](const httplib::Request &, const json &b) {
-        station.add_station(string_field(b, "name"),
-                            string_field(b, "address"),
-                            optional_string_field(b, "phone"));
-        return message_ok();
-    }, 201);
+        station.add_station(string_field(b, "name"), string_field(b, "address"), optional_string_field(b, "phone")); return message_ok(); }, 201);
     edit(R"(/api/stations/(\d+))", "PUT", [this](const httplib::Request &r, const json &b) {
         const int id = positive_int(r.matches[1].str());
         if (station.get_station_by_id(id).empty()) {
             throw std::runtime_error("Станцію не знайдено.");
         }
-        station.update_station(id,
-                               string_field(b, "name"),
-                               string_field(b, "address"),
-                               optional_string_field(b, "phone"));
+        station.update_station(id, string_field(b, "name"), string_field(b, "address"), optional_string_field(b, "phone"));
         return message_ok();
     });
+
     del(R"(/api/stations/(\d+))", [this](int id) {
         if (station.get_station_by_id(id).empty()) {
             throw std::runtime_error("Станцію не знайдено.");
@@ -405,31 +382,20 @@ void WebServer::register_routes() {
         }
     });
 
-    // PASSENGERS
     get("/api/passengers", [this](const httplib::Request &r) {
         const bool by_phone = r.has_param("phone") && !r.get_param_value("phone").empty();
-        return objects(by_phone ? passenger.get_passenger_by_phone(r.get_param_value("phone"))
-                                : passenger.get_all_passengers(),
-                       passenger_keys);
+        return objects(by_phone ? passenger.get_passenger_by_phone(r.get_param_value("phone")) : passenger.get_all_passengers(), passenger_keys);
     });
-    edit("/api/passengers", "POST", [this](const httplib::Request &, const json &b) {
-        passenger.add_passenger(string_field(b, "surname"),
-                                string_field(b, "name"),
-                                string_field(b, "phone"));
-        return message_ok();
-    }, 201);
+
+    edit("/api/passengers", "POST", [this](const httplib::Request &, const json &b) { passenger.add_passenger(string_field(b, "surname"), string_field(b, "name"), string_field(b, "phone")); return message_ok(); }, 201);
     edit(R"(/api/passengers/(\d+))", "PUT", [this](const httplib::Request &r, const json &b) {
         const int id = positive_int(r.matches[1].str());
         if (passenger.get_passenger_by_id(id).empty()) {
             throw std::runtime_error("Пасажира не знайдено.");
         }
-        passenger.update_passenger(id,
-                                   string_field(b, "surname"),
-                                   string_field(b, "name"),
-                                   string_field(b, "phone"));
-        return message_ok();
-    });
-    del(R"(/api/passengers/(\d+))", [this](int id) {
+        passenger.update_passenger(id, string_field(b, "surname"), string_field(b, "name"), string_field(b, "phone")); return message_ok(); });
+    
+        del(R"(/api/passengers/(\d+))", [this](int id) {
         if (passenger.get_passenger_by_id(id).empty()) {
             throw std::runtime_error("Пасажира не знайдено.");
         }
@@ -439,17 +405,10 @@ void WebServer::register_routes() {
         }
     });
 
-    // ROUTES
-    get("/api/routes", [this](const httplib::Request &) {
-        return objects(route.get_all_routes(), route_keys);
-    });
-    get(R"(/api/routes/(\d+)/stops)", [this](const httplib::Request &r) {
-        return objects(route.get_route_stops_table(positive_int(r.matches[1].str())), route_stop_keys);
-    });
-    edit("/api/routes", "POST", [this](const httplib::Request &, const json &b) {
-        route.add_route(string_field(b, "number_route"), read_stops(b));
-        return message_ok();
-    }, 201);
+    get("/api/routes", [this](const httplib::Request &) { return objects(route.get_all_routes(), route_keys); });
+    get(R"(/api/routes/(\d+)/stops)", [this](const httplib::Request &r) { return objects(route.get_route_stops_table(positive_int(r.matches[1].str())), route_stop_keys); });
+    
+    edit("/api/routes", "POST", [this](const httplib::Request &, const json &b) { route.add_route(string_field(b, "number_route"), read_stops(b)); return message_ok(); }, 201);
     edit(R"(/api/routes/(\d+))", "PUT", [this](const httplib::Request &r, const json &b) {
         const int id = positive_int(r.matches[1].str());
         if (route.get_route_by_id(id).empty()) {
@@ -458,11 +417,9 @@ void WebServer::register_routes() {
         route.update_route(id, string_field(b, "number_route"), read_stops(b));
         return message_ok();
     });
-    del(R"(/api/routes/(\d+))", [this](int id) {
-        route.delete_route(id);
-    });
 
-    // TRIPS
+    del(R"(/api/routes/(\d+))", [this](int id) { route.delete_route(id); });
+
     get("/api/trips", [this](const httplib::Request &r) {
         Rows rows;
         if (r.has_param("route_id") && !r.get_param_value("route_id").empty()) {
@@ -479,32 +436,18 @@ void WebServer::register_routes() {
                        {"id", "id_route", "id_transport", "id_driver",
                         "date_dispatch", "time_dispatch", "date_arrive", "time_arrive"});
     });
+
     edit("/api/trips", "POST", [this](const httplib::Request &, const json &b) {
-        trip.add_trip(int_field(b, "id_route"),
-                      int_field(b, "id_transport"),
-                      int_field(b, "id_driver"),
-                      string_field(b, "date_dispatch"),
-                      string_field(b, "time_dispatch"),
-                      string_field(b, "date_arrive"),
-                      string_field(b, "time_arrive"));
+        trip.add_trip(int_field(b, "id_route"), int_field(b, "id_transport"), int_field(b, "id_driver"), string_field(b, "date_dispatch"), string_field(b, "time_dispatch"), string_field(b, "date_arrive"), string_field(b, "time_arrive"));
         return message_ok();
     }, 201);
     edit(R"(/api/trips/(\d+))", "PUT", [this](const httplib::Request &r, const json &b) {
-        trip.update_trip(positive_int(r.matches[1].str()),
-                         int_field(b, "id_route"),
-                         int_field(b, "id_transport"),
-                         int_field(b, "id_driver"),
-                         string_field(b, "date_dispatch"),
-                         string_field(b, "time_dispatch"),
-                         string_field(b, "date_arrive"),
-                         string_field(b, "time_arrive"));
+        trip.update_trip(positive_int(r.matches[1].str()), int_field(b, "id_route"), int_field(b, "id_transport"), int_field(b, "id_driver"), string_field(b, "date_dispatch"), string_field(b, "time_dispatch"), string_field(b, "date_arrive"), string_field(b, "time_arrive"));
         return message_ok();
     });
-    del(R"(/api/trips/(\d+))", [this](int id) {
-        trip.delete_trip(id);
-    });
 
-    // TICKETS
+    del(R"(/api/trips/(\d+))", [this](int id) { trip.delete_trip(id); });
+
     get("/api/tickets", [this](const httplib::Request &r) {
         Rows rows;
         if (r.has_param("trip_id") && !r.get_param_value("trip_id").empty()) {
@@ -522,34 +465,51 @@ void WebServer::register_routes() {
                         "id_station_dispatch", "id_station_arrive",
                         "ticket_price", "ticket_status", "code_ticket"});
     });
-    get("/api/tickets/available-seats", [this](const httplib::Request &r) {
-        return ticket.get_available_places(query_int(r, "trip_id"),
-                                           query_int(r, "from"),
-                                           query_int(r, "to"));
-    });
+    get("/api/tickets/available-seats", [this](const httplib::Request &r) { return ticket.get_available_places(query_int(r, "trip_id"), query_int(r, "from"), query_int(r, "to")); });
 
-    auto read_ticket_ids = [](const json &b) {
-        return std::vector<int>{
-            int_field(b, "id_trip"),
-            int_field(b, "id_passenger"),
-            int_field(b, "place_number"),
-            int_field(b, "id_station_dispatch"),
-            int_field(b, "id_station_arrive")
-        };
+    auto passenger_details = [](const json &b) {
+        if (!b.at("passenger").is_object()) {
+            throw std::invalid_argument("Некоректні дані пасажира.");
+        }
+        const json &person = b.at("passenger");
+        return std::vector<std::string>{string_field(person, "surname"), string_field(person, "name"), string_field(person, "phone")};
     };
 
-    edit("/api/tickets/book", "POST", [this, read_ticket_ids](const httplib::Request &, const json &b) {
-        const auto ids = read_ticket_ids(b);
-        const std::string code = ticket.book_ticket(ids[0], ids[1], ids[2], ids[3], ids[4],
-                                                    real_field(b, "ticket_price"));
+    auto read_ticket_ids = [](const json &b) {
+        return std::vector<int>{int_field(b, "id_trip"), int_field(b, "id_passenger"), int_field(b, "place_number"), int_field(b, "id_station_dispatch"), int_field(b, "id_station_arrive")};
+    };
+
+    edit("/api/tickets/book", "POST", [this, read_ticket_ids, passenger_details](const httplib::Request &, const json &b) {
+        std::string code;
+        if (b.contains("passenger")) {
+            const auto person = passenger_details(b);
+            code = ticket.book_ticket_with_passenger(
+                int_field(b, "id_trip"), person[0], person[1], person[2],
+                int_field(b, "place_number"), int_field(b, "id_station_dispatch"),
+                int_field(b, "id_station_arrive"), real_field(b, "ticket_price"));
+        } else {
+            const auto ids = read_ticket_ids(b);
+            code = ticket.book_ticket(ids[0], ids[1], ids[2], ids[3], ids[4], real_field(b, "ticket_price"));
+        }
         return json{{"ok", true}, {"code", code}};
     }, 201);
-    edit("/api/tickets/buy", "POST", [this, read_ticket_ids](const httplib::Request &, const json &b) {
-        const auto ids = read_ticket_ids(b);
-        const std::string code = ticket.buy_ticket(ids[0], ids[1], ids[2], ids[3], ids[4],
-                                                   real_field(b, "ticket_price"));
+
+    edit("/api/tickets/buy", "POST", [this, read_ticket_ids, passenger_details](const httplib::Request &, const json &b) {
+        std::string code;
+        if (b.contains("passenger")) {
+            const auto person = passenger_details(b);
+            code = ticket.buy_ticket_with_passenger(
+                int_field(b, "id_trip"), person[0], person[1], person[2],
+                int_field(b, "place_number"), int_field(b, "id_station_dispatch"),
+                int_field(b, "id_station_arrive"), real_field(b, "ticket_price"));
+        } else {
+            const auto ids = read_ticket_ids(b);
+            code = ticket.buy_ticket(ids[0], ids[1], ids[2], ids[3], ids[4],
+                                     real_field(b, "ticket_price"));
+        }
         return json{{"ok", true}, {"code", code}};
     }, 201);
+    
     http.Post(R"(/api/tickets/([^/]+)/sell)", [safe, this](const httplib::Request &r, httplib::Response &res) {
         safe(r, res, [&]() {
             ticket.sell_booked_ticket(r.matches[1].str());
@@ -562,33 +522,31 @@ void WebServer::register_routes() {
             return message_ok();
         });
     });
-    edit(R"(/api/tickets/(\d+))", "PUT", [this](const httplib::Request &r, const json &b) {
-        ticket.update_ticket(positive_int(r.matches[1].str()),
-                             int_field(b, "id_passenger"),
-                             int_field(b, "place_number"),
-                             int_field(b, "id_station_dispatch"),
-                             int_field(b, "id_station_arrive"),
-                             real_field(b, "ticket_price"));
+
+    edit(R"(/api/tickets/(\d+))", "PUT", [this, passenger_details](const httplib::Request &r, const json &b) {
+        if (b.contains("passenger")) {
+            const auto person = passenger_details(b);
+            ticket.update_ticket_with_passenger(positive_int(r.matches[1].str()),
+                person[0], person[1], person[2], int_field(b, "place_number"),
+                int_field(b, "id_station_dispatch"), int_field(b, "id_station_arrive"),
+                real_field(b, "ticket_price"));
+        } else {
+            ticket.update_ticket(positive_int(r.matches[1].str()),
+                int_field(b, "id_passenger"), int_field(b, "place_number"),
+                int_field(b, "id_station_dispatch"), int_field(b, "id_station_arrive"),
+                real_field(b, "ticket_price"));
+        }
         return message_ok();
     });
+
     del(R"(/api/tickets/(\d+))", [this](int id) {
         ticket.delete_ticket(id);
     });
 
-    // ROUTE SEARCH
-    get("/api/search/direct", [this](const httplib::Request &r) {
-        return objects(route_search.get_direct_routes(query_int(r, "from"), query_int(r, "to")),
-                       {"id", "number_route", "from_order", "to_order"});
-    });
+    get("/api/search/direct", [this](const httplib::Request &r) { return objects(route_search.get_direct_routes(query_int(r, "from"), query_int(r, "to")), {"id", "number_route", "from_order", "to_order"}); });
     get("/api/search/connections", [this](const httplib::Request &r) -> json {
-        const int transfers = r.has_param("max_transfers")
-            ? nonnegative_int(r.get_param_value("max_transfers"), 2)
-            : 2;
-        const auto options = route_search.find_routes(query_int(r, "from"),
-                                                      query_int(r, "to"),
-                                                      query_text(r, "date"),
-                                                      query_text(r, "time"),
-                                                      transfers);
+        const int transfers = r.has_param("max_transfers") ? nonnegative_int(r.get_param_value("max_transfers"), 2) : 2;
+        const auto options = route_search.find_routes(query_int(r, "from"), query_int(r, "to"), query_text(r, "date"), query_text(r, "time"), transfers);
         json data = json::array();
         for (const auto &o : options) {
             json legs = json::array();
@@ -604,16 +562,11 @@ void WebServer::register_routes() {
                     {"arrival", l.arrival}
                 });
             }
-            data.push_back({
-                {"transfers", o.transfers},
-                {"duration_minutes", o.duration_minutes},
-                {"legs", legs}
-            });
+            data.push_back({ {"transfers", o.transfers}, {"duration_minutes", o.duration_minutes}, {"legs", legs} });
         }
         return data;
     });
 
-    // REPORTS
     get("/api/reports/cash", [this](const httplib::Request &r) {
         const auto report = reports.get_cash_report(query_int(r, "year"), query_int(r, "month"));
         return json{
